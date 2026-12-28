@@ -1,0 +1,38 @@
+name: Refresh the daily NSE watchlist
+on:
+  schedule:
+    - cron: '35 4 * * 1-5'
+    - cron: '20 10 * * 1-5'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: daily-nse-market-data
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: daily-market-data
+          path: market-data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Retrieve dated market data
+        run: node daily/refresh.mjs market-data/daily/market.json
+      - name: Publish the watchlist data
+        working-directory: market-data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- daily/market.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh NSE market snapshot"
+            git push origin HEAD:daily-market-data
+          fi
